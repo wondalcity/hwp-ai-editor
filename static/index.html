@@ -1,0 +1,2506 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HWP AI 편집기</title>
+<style>
+/* ════════════════════════════════════════
+   HWP 한글 문서 스타일 — 완전 밝은 테마
+   ════════════════════════════════════════ */
+:root {
+  /* 기본 배경 */
+  --page-bg:    #c8d0dc;   /* 문서 주변 회색 */
+  --paper:      #ffffff;   /* A4 용지 흰색 */
+  --panel-bg:   #f4f5f7;   /* 패널 연한 배경 */
+  --sidebar-bg: #ffffff;   /* 사이드바 흰색 */
+
+  /* 한글 앱 파란색 계열 */
+  --hwp-blue:   #1151a2;   /* 헤더 메인 파란색 */
+  --hwp-blue2:  #1464c0;
+  --hwp-blue3:  #e4ecf8;   /* 연한 파란 배경 */
+
+  /* 텍스트 */
+  --text-dark:  #1a1f2e;
+  --text-body:  #2c3347;
+  --text-muted: #6b7585;
+  --text-light: #9aa2b2;
+
+  /* 테두리 */
+  --border:     #dde0e8;
+  --border2:    #c4c9d6;
+
+  /* 강조 */
+  --green:      #1a7f3c;
+  --green-bg:   #e8f5ed;
+  --amber:      #92600a;
+  --amber-bg:   #fef8e7;
+  --red:        #c62828;
+  --red-bg:     #fdecea;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
+  background: var(--page-bg);
+  color: var(--text-body);
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font-size: 13px;
+}
+
+/* ══ 메뉴바 (한글 앱 상단) ══ */
+.menu-bar {
+  height: 28px;
+  background: #2a3a5c;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.menu-item {
+  padding: 3px 10px;
+  font-size: 12px;
+  color: rgba(255,255,255,.85);
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background .1s;
+  position: relative;
+  user-select: none;
+}
+.menu-item:hover, .menu-item.open { background: rgba(255,255,255,.15); }
+
+/* 드롭다운 */
+.dropdown {
+  display: none;
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 200px;
+  background: #fff;
+  border: 1px solid var(--border2);
+  border-radius: 8px;
+  box-shadow: 0 8px 28px rgba(0,0,0,.18);
+  z-index: 999;
+  padding: 4px 0;
+  overflow: hidden;
+}
+.menu-item.open .dropdown { display: block; }
+.dd-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  font-size: 12.5px;
+  color: var(--text-dark);
+  cursor: pointer;
+  transition: background .1s;
+  white-space: nowrap;
+}
+.dd-item:hover { background: var(--hwp-blue3); color: var(--hwp-blue); }
+.dd-item.danger:hover { background: var(--red-bg); color: var(--red); }
+.dd-item .dd-icon { width: 18px; text-align: center; flex-shrink: 0; }
+.dd-item .dd-shortcut { margin-left: auto; font-size: 11px; color: var(--text-muted); }
+.dd-item.disabled { opacity: .4; cursor: default; pointer-events: none; }
+.dd-sep { height: 1px; background: var(--border); margin: 4px 0; }
+
+/* ══ 툴바 (한글 리본 스타일) ══ */
+.tool-bar {
+  height: 44px;
+  background: var(--hwp-blue);
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  gap: 8px;
+  flex-shrink: 0;
+  box-shadow: 0 2px 6px rgba(0,0,0,.2);
+}
+.logo {
+  font-size: 15px;
+  font-weight: 800;
+  color: #fff;
+  letter-spacing: -.4px;
+  margin-right: 8px;
+  white-space: nowrap;
+}
+.logo em { color: #ffd166; font-style: normal; }
+.file-name {
+  font-size: 12px;
+  color: rgba(255,255,255,.7);
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tb-sep { width: 1px; height: 20px; background: rgba(255,255,255,.25); flex-shrink: 0; }
+#apiKeyBadge {
+  font-size: 11px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: opacity .15s;
+}
+#apiKeyBadge:hover { opacity: .8; }
+#apiKeyBadge.set {
+  background: rgba(52,208,89,.18);
+  border: 1px solid rgba(52,208,89,.45);
+  color: #a8f0bc;
+}
+#apiKeyBadge.unset {
+  background: rgba(245,158,11,.18);
+  border: 1px solid rgba(245,158,11,.45);
+  color: #fcd34d;
+}
+
+/* API 키 모달 */
+#keyModal {
+  display: none;
+  position: fixed; inset: 0; z-index: 9999;
+  background: rgba(0,0,0,.45);
+  align-items: center; justify-content: center;
+}
+#keyModal.open { display: flex; }
+.km-box {
+  background: #fff;
+  border-radius: 12px;
+  padding: 28px 32px;
+  width: 480px;
+  max-width: 94vw;
+  box-shadow: 0 20px 60px rgba(0,0,0,.25);
+}
+.km-title {
+  font-size: 16px; font-weight: 700;
+  color: var(--text-dark); margin-bottom: 6px;
+}
+.km-desc {
+  font-size: 12px; color: var(--text-muted); margin-bottom: 18px; line-height: 1.6;
+}
+.km-input {
+  width: 100%; padding: 10px 13px;
+  font-size: 13px; font-family: monospace;
+  border: 1.5px solid var(--border2); border-radius: 8px;
+  outline: none; color: var(--text-dark);
+}
+.km-input:focus { border-color: var(--hwp-blue); }
+.km-actions {
+  display: flex; gap: 8px; margin-top: 16px; justify-content: flex-end;
+}
+.km-btn {
+  padding: 8px 20px; font-size: 13px; font-weight: 600;
+  border-radius: 7px; border: none; cursor: pointer; transition: background .15s;
+}
+.km-btn.primary { background: var(--hwp-blue); color: #fff; }
+.km-btn.primary:hover { background: var(--hwp-blue2); }
+.km-btn.secondary { background: var(--panel-bg); color: var(--text-body); border: 1px solid var(--border); }
+.km-btn.secondary:hover { background: var(--border); }
+.km-btn.danger { background: var(--red-bg); color: var(--red); border: 1px solid #f5c6c6; }
+.km-btn.danger:hover { background: #f9d0d0; }
+
+.tb-btn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 6px;
+  border: 1px solid rgba(255,255,255,.3);
+  background: rgba(255,255,255,.1);
+  color: #fff;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all .15s;
+}
+.tb-btn:hover { background: rgba(255,255,255,.22); border-color: rgba(255,255,255,.55); }
+.tb-btn.save { background: #fff; border-color: #fff; color: var(--hwp-blue); font-weight: 700; }
+.tb-btn.save:hover { background: rgba(255,255,255,.88); }
+.status-dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.3); flex-shrink: 0; }
+.status-dot.ok { background: #51cf66; box-shadow: 0 0 0 2px rgba(81,207,102,.3); }
+
+/* ══ 메인 레이아웃 ══ */
+.main { display: flex; flex: 1; overflow: hidden; }
+
+/* ══ 왼쪽 패널 ══ */
+.left-panel {
+  width: 268px;
+  flex-shrink: 0;
+  background: var(--sidebar-bg);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* 헤더: 제목 + 진행 요약 */
+.pn-header {
+  padding: 12px 14px 10px;
+  background: var(--panel-bg);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.pn-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.pn-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-dark);
+}
+.pn-count {
+  background: var(--hwp-blue3);
+  color: var(--hwp-blue);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 10px;
+}
+
+/* 진행률 바 */
+.pn-progress {
+  margin-bottom: 8px;
+}
+.pn-prog-bar {
+  height: 5px;
+  background: var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+  margin-bottom: 4px;
+}
+.pn-prog-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--hwp-blue), #4f9cf5);
+  border-radius: 4px;
+  transition: width .4s ease;
+}
+.pn-prog-txt {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+.pn-prog-txt strong { color: var(--hwp-blue); }
+
+/* 검색창 */
+.pn-search {
+  position: relative;
+}
+.pn-search input {
+  width: 100%;
+  padding: 6px 10px 6px 28px;
+  font-size: 12px;
+  border: 1.5px solid var(--border);
+  border-radius: 7px;
+  background: #fff;
+  color: var(--text-dark);
+  outline: none;
+  transition: border-color .15s;
+}
+.pn-search input:focus { border-color: var(--hwp-blue); }
+.pn-search input::placeholder { color: var(--text-light); }
+.pn-search-icon {
+  position: absolute;
+  left: 9px; top: 50%;
+  transform: translateY(-50%);
+  font-size: 12px;
+  pointer-events: none;
+  color: var(--text-muted);
+}
+
+/* 목록 */
+.cells-list { flex: 1; overflow-y: auto; }
+
+/* 섹션 구분자 */
+.ci-section {
+  padding: 6px 14px 4px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-light);
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  background: var(--panel-bg);
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+/* 셀 항목 */
+.cell-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  cursor: pointer;
+  border-bottom: 1px solid #f0f1f4;
+  border-left: 3px solid transparent;
+  transition: all .12s;
+  position: relative;
+}
+.ci-edit-btn {
+  flex-shrink: 0;
+  display: none;
+  padding: 2px 7px;
+  font-size: 11px;
+  color: var(--text-muted);
+  background: #f0f2f5;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  cursor: pointer;
+  line-height: 1.6;
+  transition: all .12s;
+  align-self: center;
+}
+.cell-item:hover .ci-edit-btn { display: inline-block; }
+.ci-edit-btn:hover { background: var(--hwp-blue3); color: var(--hwp-blue); border-color: var(--hwp-blue); }
+.cell-item:hover { background: #f8f9fc; border-left-color: var(--border2); }
+.cell-item.active { background: var(--hwp-blue3); border-left-color: var(--hwp-blue); }
+.cell-item.active .ci-label { color: var(--hwp-blue); }
+
+/* 상태 아이콘 (왼쪽 원) */
+.ci-dot {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  margin-top: 1px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 700;
+}
+.ci-dot.empty {
+  background: var(--amber-bg);
+  color: var(--amber);
+  border: 1.5px solid #f0c060;
+}
+.ci-dot.filled {
+  background: var(--green-bg);
+  color: var(--green);
+  border: 1.5px solid #8ad4a6;
+}
+
+/* 텍스트 영역 */
+.ci-body { flex: 1; min-width: 0; }
+.ci-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-dark);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.3;
+  margin-bottom: 3px;
+}
+.ci-preview {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.4;
+}
+.ci-preview.filled { color: var(--green); }
+.ci-preview.hint {
+  color: var(--text-light);
+  font-style: italic;
+}
+
+/* 순번 */
+.ci-num {
+  font-size: 10px;
+  color: var(--text-light);
+  flex-shrink: 0;
+  margin-top: 3px;
+  min-width: 18px;
+  text-align: right;
+}
+
+/* ══ 가운데 (문서 영역) ══ */
+.center-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-width: 0;
+  background: var(--page-bg);
+}
+.tab-bar {
+  display: flex;
+  background: var(--panel-bg);
+  border-bottom: 1px solid var(--border);
+  padding: 0 16px;
+  flex-shrink: 0;
+  align-items: flex-end;
+  gap: 2px;
+  height: 38px;
+}
+.tab {
+  padding: 7px 18px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  color: var(--text-muted);
+  border-bottom: 2px solid transparent;
+  transition: all .15s;
+  white-space: nowrap;
+}
+.tab:hover { color: var(--text-body); }
+.tab.active { color: var(--hwp-blue); border-bottom-color: var(--hwp-blue); font-weight: 700; }
+
+.tab-pane { flex: 1; overflow: hidden; display: none; }
+.tab-pane.active { display: flex; flex-direction: column; }
+
+/* ══ 문서 뷰 — 한글 페이지 스타일 ══ */
+#pane-doc {
+  overflow-y: auto;
+  background: var(--page-bg);
+  padding: 28px 0 40px;
+}
+
+/* 페이지 상단 파일 정보 바 */
+.doc-infobar {
+  max-width: 740px;
+  margin: 0 auto 12px;
+  padding: 0 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: rgba(255,255,255,.7);
+}
+.doc-infobar .di-fname { font-weight: 700; color: #fff; }
+.doc-infobar .di-meta  { margin-left: auto; }
+
+/* A4 페이지 한 장 */
+.doc-page {
+  position: relative;
+  background: #fff;
+  width: 740px;
+  min-height: 1046px;        /* A4 비율 740 × 1.4142 ≈ 1046 */
+  margin: 0 auto 20px;
+  padding: 60px 72px 80px;
+  box-shadow: 0 2px 6px rgba(0,0,0,.14), 0 8px 28px rgba(0,0,0,.1);
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.doc-page:first-of-type { margin-top: 0; }
+
+/* 페이지 번호 (하단 중앙) */
+.doc-page-num {
+  position: absolute;
+  bottom: 24px;
+  left: 0; right: 0;
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-light);
+  letter-spacing: .04em;
+}
+
+/* 페이지 구분선 (페이지 사이 회색 영역에 표시) */
+.doc-break-label {
+  text-align: center;
+  font-size: 10px;
+  color: rgba(255,255,255,.45);
+  letter-spacing: .08em;
+  margin: 4px 0 4px;
+  user-select: none;
+}
+
+/* 문단 스타일 */
+.doc-p {
+  padding: 1px 0;
+  font-size: 12.5px;
+  line-height: 1.85;
+  color: var(--text-dark);
+  word-break: keep-all;
+}
+.doc-p.lv1 { font-size: 13.5px; font-weight: 700; color: #0f2d6b; padding: 5px 0 2px; }
+.doc-p.lv2 { padding-left: 14px; font-weight: 500; color: var(--text-dark); }
+.doc-p.lv3 { padding-left: 28px; color: var(--text-body); font-size: 12px; }
+.doc-p.lv4 { padding-left: 44px; color: var(--text-muted); font-size: 11.5px; }
+.doc-sep { border: none; border-top: 1px solid #edf0f5; margin: 8px 0; }
+
+/* ══ HWP 표 스타일 ══ */
+.doc-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 6px 0 10px;
+  font-size: 12px;
+  table-layout: fixed;
+}
+.doc-tbl td {
+  border: 1px solid #555;
+  padding: 5px 7px;
+  vertical-align: top;
+  line-height: 1.7;
+  word-break: keep-all;
+  min-width: 30px;
+  position: relative;
+}
+/* 빈 셀 (placeholder) */
+.doc-tbl td.cell {
+  cursor: pointer;
+  transition: background .1s;
+}
+.doc-tbl td.cell.empty {
+  background: #fffbf0;
+}
+.doc-tbl td.cell.empty::after {
+  content: '· 클릭하여 입력';
+  display: block;
+  font-size: 10.5px;
+  color: #bbb;
+  font-style: italic;
+  margin-top: 2px;
+}
+.doc-tbl td.cell.filled { background: #f0f9f3; }
+.doc-tbl td.cell.active { background: var(--hwp-blue3) !important; outline: 2px solid var(--hwp-blue); outline-offset: -2px; }
+.doc-tbl td.cell:hover:not(.active) { filter: brightness(.97); }
+/* 셀 스포트라이트 */
+.doc-tbl td.cell.spotlight { animation: spotlight .7s ease-out forwards; }
+/* 편집 중 */
+.doc-tbl td.cell.editing { background: var(--hwp-blue3) !important; outline: 2px solid var(--hwp-blue); outline-offset: -2px; }
+
+/* 편집 가능 셀 스타일 */
+.doc-p.cell {
+  cursor: pointer;
+  border-radius: 4px;
+  padding: 4px 10px;
+  margin: 3px -10px;
+  transition: all .12s;
+  border-left: 3px solid transparent;
+}
+.doc-p.cell.empty {
+  background: #fffbf0;
+  border-left-color: #f59e0b;
+  color: #92600a;
+  font-style: italic;
+}
+.doc-p.cell.empty:hover { background: #fff3cd; border-left-color: #d97706; }
+.cell-placeholder {
+  display: block;
+  margin-top: 2px;
+  padding: 2px 8px;
+  font-size: 11px;
+  color: #b08030;
+  font-style: italic;
+  opacity: .85;
+  border-left: 2px dashed #d4a030;
+  margin-left: 8px;
+}
+.doc-p.cell.filled { background: #f0f9f3; border-left-color: #34d059; }
+.doc-p.cell.filled:hover { background: #e6f7eb; }
+.doc-p.cell.active { background: var(--hwp-blue3) !important; border-left-color: var(--hwp-blue) !important; font-style: normal !important; color: var(--text-dark) !important; }
+
+/* 선택 시 스포트라이트 pulse 애니메이션 */
+.doc-p.cell.spotlight {
+  animation: spotlight .7s ease-out forwards;
+}
+@keyframes spotlight {
+  0%   { box-shadow: 0 0 0 0 rgba(17,81,162,.5); background: rgba(17,81,162,.18) !important; }
+  40%  { box-shadow: 0 0 0 8px rgba(17,81,162,.12); }
+  100% { box-shadow: 0 0 0 0 rgba(17,81,162,0); }
+}
+
+/* 선택 셀 레이블 핀 */
+.doc-p.cell.active .cell-pin {
+  display: inline-flex;
+}
+.cell-pin {
+  display: none;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--hwp-blue);
+  background: #fff;
+  border: 1px solid var(--hwp-blue);
+  border-radius: 10px;
+  padding: 1px 7px;
+  margin-left: 8px;
+  vertical-align: middle;
+  white-space: nowrap;
+  animation: fadeIn .2s ease;
+}
+
+/* AI 패널 — 선택 셀 칩 */
+#selectedCellChip {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--hwp-blue3);
+  border: 1px solid #c4d7f5;
+  border-radius: 10px;
+  margin-bottom: 8px;
+  animation: fadeIn .2s ease;
+}
+#selectedCellChip.show { display: flex; }
+.scc-icon { font-size: 14px; flex-shrink: 0; }
+.scc-body { flex: 1; min-width: 0; }
+.scc-label {
+  font-size: 11px; font-weight: 700; color: var(--hwp-blue);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.scc-sub { font-size: 10.5px; color: var(--text-muted); margin-top: 1px; }
+.scc-btn {
+  font-size: 11px; font-weight: 600;
+  padding: 4px 10px; border-radius: 7px; border: none; cursor: pointer;
+  background: var(--hwp-blue); color: #fff; flex-shrink: 0;
+  transition: background .12s;
+}
+.scc-btn:hover { background: var(--hwp-blue2); }
+.scc-close {
+  width: 18px; height: 18px; border-radius: 50%; border: none;
+  background: rgba(17,81,162,.12); color: var(--hwp-blue);
+  font-size: 11px; cursor: pointer; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+}
+.scc-close:hover { background: rgba(17,81,162,.22); }
+
+/* ══ 인라인 편집 팝오버 ══ */
+#inlineEditor {
+  display: none;
+  position: fixed;
+  z-index: 8000;
+  background: #fff;
+  border: 1.5px solid var(--hwp-blue);
+  border-radius: 12px;
+  box-shadow: 0 8px 32px rgba(17,81,162,.18), 0 2px 8px rgba(0,0,0,.1);
+  width: 480px;
+  max-width: calc(100vw - 32px);
+  animation: popIn .15s cubic-bezier(.34,1.56,.64,1);
+}
+@keyframes popIn {
+  from { opacity:0; transform:scale(.95) translateY(-4px); }
+  to   { opacity:1; transform:scale(1) translateY(0); }
+}
+#inlineEditor.show { display: block; }
+
+.ie-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 14px 9px;
+  border-bottom: 1px solid var(--border);
+  background: var(--hwp-blue3);
+  border-radius: 10px 10px 0 0;
+}
+.ie-icon { font-size: 14px; }
+.ie-ctx {
+  flex: 1;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--hwp-blue);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ie-close {
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(17,81,162,.12);
+  color: var(--hwp-blue);
+  font-size: 13px;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+  line-height: 1;
+}
+.ie-close:hover { background: rgba(17,81,162,.22); }
+
+.ie-body { padding: 12px 14px 10px; }
+#ieTextarea {
+  width: 100%;
+  min-height: 100px;
+  max-height: 280px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+  font-family: inherit;
+  line-height: 1.7;
+  color: var(--text-dark);
+  resize: vertical;
+  outline: none;
+  transition: border-color .15s;
+}
+#ieTextarea:focus { border-color: var(--hwp-blue); box-shadow: 0 0 0 3px rgba(17,81,162,.1); }
+
+.ie-footer {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 14px 12px;
+}
+.ie-hint { flex:1; font-size:11px; color:var(--text-light); }
+.ie-btn {
+  padding: 7px 16px;
+  font-size: 12.5px;
+  font-weight: 600;
+  border-radius: 7px;
+  border: none;
+  cursor: pointer;
+  transition: all .12s;
+}
+.ie-btn.save { background: var(--hwp-blue); color: #fff; }
+.ie-btn.save:hover { background: var(--hwp-blue2); }
+.ie-btn.del  { background: var(--red-bg); color: var(--red); border: 1px solid #f5c6c6; }
+.ie-btn.del:hover { background: #f9d0d0; }
+.ie-btn.cancel { background: var(--panel-bg); color: var(--text-body); border: 1px solid var(--border); }
+.ie-btn.cancel:hover { background: var(--border); }
+
+/* 문서 뷰 셀: 편집 중 상태 */
+.doc-p.cell.editing {
+  background: var(--hwp-blue3) !important;
+  border-left-color: var(--hwp-blue) !important;
+  outline: 2px solid var(--hwp-blue);
+  outline-offset: 1px;
+}
+
+/* 셀 편집 패널 */
+#pane-edit { overflow-y: auto; padding: 20px 24px; background: var(--panel-bg); }
+.edit-card {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 22px;
+  box-shadow: 0 1px 4px rgba(0,0,0,.06);
+}
+.ec-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+  margin-top: 14px;
+}
+.ec-label:first-child { margin-top: 0; }
+.ec-ctx {
+  background: var(--hwp-blue3);
+  color: var(--hwp-blue);
+  border-radius: 6px;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.ec-area {
+  width: 100%;
+  min-height: 140px;
+  padding: 13px;
+  background: #fff;
+  border: 1.5px solid var(--border);
+  border-radius: 8px;
+  color: var(--text-dark);
+  font-size: 13px;
+  font-family: inherit;
+  line-height: 1.8;
+  resize: vertical;
+}
+.ec-area:focus { outline: none; border-color: var(--hwp-blue); box-shadow: 0 0 0 3px rgba(17,81,162,.1); }
+.ec-actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.btn {
+  padding: 8px 20px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  border: none;
+  transition: all .15s;
+}
+.btn-save { background: var(--hwp-blue); color: #fff; box-shadow: 0 2px 6px rgba(17,81,162,.25); }
+.btn-save:hover { background: var(--hwp-blue2); }
+.btn-del { background: var(--red-bg); color: var(--red); border: 1px solid #f5c0c0; }
+.btn-del:hover { background: #fcd6d6; }
+.ec-toast { font-size: 12px; font-weight: 600; display: none; }
+.ec-toast.ok { color: var(--green); }
+.ec-toast.err { color: var(--red); }
+.ec-meta { font-size: 11px; color: var(--text-light); }
+
+.empty-hint {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--text-muted);
+  padding: 40px;
+}
+.empty-hint .icon { font-size: 40px; opacity: .5; }
+.empty-hint p { font-size: 13px; text-align: center; }
+
+/* ══ 오른쪽 — AI 채팅 ══ */
+.right-panel {
+  width: 360px;
+  flex-shrink: 0;
+  background: #fff;
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.rp-header {
+  padding: 10px 14px 9px;
+  background: var(--panel-bg);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rp-title { font-size: 12px; font-weight: 700; color: var(--text-dark); }
+.rp-badge { font-size: 10px; background: var(--hwp-blue3); color: var(--hwp-blue); padding: 2px 8px; border-radius: 10px; font-weight: 700; }
+.chat-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: #f8f9fc;
+}
+.msg { animation: msgIn .2s ease; }
+@keyframes msgIn { from { opacity: 0; transform: translateY(5px); } }
+.msg-user .bbl {
+  background: var(--hwp-blue);
+  color: #fff;
+  border-radius: 16px 16px 4px 16px;
+  padding: 10px 14px;
+  font-size: 13px;
+  display: inline-block;
+  max-width: 86%;
+  float: right;
+  clear: both;
+  line-height: 1.5;
+  box-shadow: 0 2px 6px rgba(17,81,162,.2);
+}
+.msg-ai .bbl {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 4px 16px 16px 16px;
+  padding: 10px 14px;
+  font-size: 13px;
+  display: inline-block;
+  max-width: 96%;
+  float: left;
+  clear: both;
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.6;
+  color: var(--text-body);
+  box-shadow: 0 1px 3px rgba(0,0,0,.07);
+}
+.msg::after { content: ''; display: table; clear: both; }
+.act-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 14px;
+  background: var(--green-bg);
+  color: var(--green);
+  margin-top: 6px;
+  clear: both;
+  float: left;
+  border: 1px solid #b2dfcc;
+}
+.act-badge.err { background: var(--red-bg); color: var(--red); border-color: #f5c0c0; }
+.chat-foot {
+  padding: 10px 12px;
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+  background: #fff;
+}
+.q-btns { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 9px; }
+.q-btn {
+  font-size: 11px;
+  font-weight: 500;
+  padding: 4px 11px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--panel-bg);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all .12s;
+}
+.q-btn:hover { border-color: var(--hwp-blue); color: var(--hwp-blue); background: var(--hwp-blue3); }
+.input-row { display: flex; gap: 7px; }
+#chatInput {
+  flex: 1;
+  padding: 9px 13px;
+  background: #fff;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  color: var(--text-dark);
+  font-size: 13px;
+  resize: none;
+  min-height: 40px;
+  max-height: 110px;
+  font-family: inherit;
+  line-height: 1.5;
+}
+#chatInput:focus { outline: none; border-color: var(--hwp-blue); box-shadow: 0 0 0 3px rgba(17,81,162,.1); }
+#sendBtn {
+  padding: 9px 16px;
+  background: var(--hwp-blue);
+  border: none;
+  border-radius: 10px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all .15s;
+  box-shadow: 0 2px 6px rgba(17,81,162,.25);
+}
+#sendBtn:hover { background: var(--hwp-blue2); }
+#sendBtn:disabled { opacity: .4; cursor: not-allowed; box-shadow: none; }
+
+/* ══ AI 처리 상태바 ══ */
+#aiStatusBar {
+  display: none;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 13px;
+  background: var(--hwp-blue3);
+  border: 1px solid #c4d7f5;
+  border-radius: 10px;
+  margin-bottom: 8px;
+  animation: fadeIn .2s ease;
+}
+#aiStatusBar.show { display: flex; }
+@keyframes fadeIn { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
+
+.as-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--hwp-blue);
+}
+.as-icon { font-size: 14px; flex-shrink: 0; }
+.as-label { flex: 1; }
+.as-meta { font-size: 11px; font-weight: 400; color: var(--text-muted); }
+
+.as-track {
+  height: 4px;
+  background: rgba(17,81,162,.12);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.as-fill {
+  height: 100%;
+  border-radius: 4px;
+  background: var(--hwp-blue);
+  transition: width .3s ease;
+}
+.as-fill.indeterminate {
+  width: 35% !important;
+  animation: indeterminate 1.4s ease-in-out infinite;
+  background: linear-gradient(90deg, var(--hwp-blue2), #5b9bd5, var(--hwp-blue2));
+  background-size: 200% 100%;
+}
+@keyframes indeterminate {
+  0%   { transform: translateX(-100%); }
+  100% { transform: translateX(320%); }
+}
+
+.as-steps {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.as-step {
+  font-size: 10.5px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: rgba(17,81,162,.08);
+  color: var(--text-muted);
+  border: 1px solid transparent;
+  transition: all .2s;
+}
+.as-step.active {
+  background: var(--hwp-blue);
+  color: #fff;
+  border-color: var(--hwp-blue);
+}
+.as-step.done {
+  background: var(--green-bg);
+  color: var(--green);
+  border-color: #b2dfcc;
+}
+
+/* ══ 업로드 화면 ══ */
+#uploadScreen {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  background: var(--page-bg);
+}
+.up-wrap {
+  text-align: center;
+  background: #fff;
+  border-radius: 16px;
+  padding: 52px 48px 44px;
+  box-shadow: 0 4px 24px rgba(0,0,0,.1);
+  width: 520px;
+  border-top: 4px solid var(--hwp-blue);
+}
+.up-icon { font-size: 56px; margin-bottom: 18px; }
+.up-title { font-size: 20px; font-weight: 800; color: var(--text-dark); margin-bottom: 8px; }
+.up-sub { font-size: 13px; color: var(--text-muted); line-height: 1.7; }
+.up-sub b { color: var(--hwp-blue); font-weight: 700; }
+.up-zone {
+  margin-top: 28px;
+  border: 2px dashed var(--border2);
+  border-radius: 12px;
+  padding: 28px;
+  cursor: pointer;
+  transition: all .2s;
+  background: var(--panel-bg);
+}
+.up-zone:hover, .up-zone.drag { border-color: var(--hwp-blue); background: var(--hwp-blue3); }
+.up-zone-text { font-size: 13px; color: var(--text-muted); }
+.up-zone-text b { color: var(--hwp-blue); cursor: pointer; }
+#fileInput { display: none; }
+.up-note { font-size: 11px; color: var(--text-light); margin-top: 12px; }
+.prog-bar { height: 5px; background: var(--border); border-radius: 3px; overflow: hidden; margin-top: 16px; display: none; }
+.prog-fill { height: 100%; background: var(--hwp-blue); width: 0; transition: width .3s; border-radius: 3px; }
+.prog-txt { font-size: 12px; color: var(--text-muted); margin-top: 6px; text-align: center; }
+
+/* ══ 공통 ══ */
+#editorScreen { flex: 1; display: none; overflow: hidden; flex-direction: column; }
+.editor-body { display: flex; flex: 1; overflow: hidden; }
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #c4c9d6; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #9aa2b2; }
+.blink { display: inline-block; animation: bl 1s infinite; }
+@keyframes bl { 0%,100%{ opacity:.2; } 50%{ opacity:1; } }
+
+/* ══ 접근성: 스크린 리더 전용 ══ */
+.sr-only {
+  position: absolute;
+  width: 1px; height: 1px;
+  padding: 0; margin: -1px;
+  overflow: hidden;
+  clip: rect(0,0,0,0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ══ 접근성: 포커스 표시기 ══ */
+:focus-visible {
+  outline: 2px solid var(--hwp-blue);
+  outline-offset: 2px;
+}
+.cell-item:focus-visible { background: #f0f4fb; outline-offset: -2px; }
+.tab:focus-visible { outline-offset: -3px; }
+.tb-btn:focus-visible, .btn:focus-visible, .km-btn:focus-visible,
+.ie-btn:focus-visible, .q-btn:focus-visible, .scc-btn:focus-visible {
+  outline-offset: 2px;
+  box-shadow: 0 0 0 3px rgba(17,81,162,.25);
+}
+
+/* ══ 모바일 하단 패널 탭바 ══ */
+.mobile-panel-tabs {
+  display: none;
+  position: fixed;
+  bottom: 0; left: 0; right: 0;
+  height: 52px;
+  background: #fff;
+  border-top: 1px solid var(--border);
+  z-index: 500;
+  flex-shrink: 0;
+}
+.mpt-inner {
+  display: flex;
+  height: 100%;
+}
+.mpt-btn {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 10px;
+  color: var(--text-muted);
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  padding: 0;
+  transition: color .15s;
+}
+.mpt-btn .mpt-icon { font-size: 18px; line-height: 1; }
+.mpt-btn.active { color: var(--hwp-blue); }
+.mpt-btn:focus-visible { outline: 2px solid var(--hwp-blue); outline-offset: -2px; }
+
+/* ══ 반응형 — 태블릿 (≤1024px) ══ */
+@media (max-width: 1024px) {
+  .left-panel { width: 220px; }
+  .right-panel { width: 300px; }
+  .doc-page { width: calc(100% - 32px); min-width: 320px; padding: 40px 32px 60px; }
+}
+
+/* ══ 반응형 — 모바일 (≤768px) ══ */
+@media (max-width: 768px) {
+  body { font-size: 14px; }
+
+  /* 툴바 압축 */
+  .logo { font-size: 13px; margin-right: 4px; }
+  .tb-sep { display: none; }
+  #apiKeyBadge { display: none; }
+  .tb-btn:not(.save) { display: none; }
+  .tb-btn.save { padding: 5px 10px; font-size: 11px; }
+  .file-name { font-size: 11px; }
+  .tool-bar { padding: 0 8px; gap: 6px; height: 40px; }
+
+  /* 메뉴바 압축 */
+  .menu-bar { padding: 0 8px; }
+  .menu-item { padding: 3px 7px; font-size: 11px; }
+
+  /* 패널 레이아웃 — 한 번에 하나씩 표시 */
+  .editor-body { position: relative; }
+  .left-panel {
+    position: absolute; top: 0; left: 0; bottom: 0;
+    width: 100%; z-index: 10;
+    transform: translateX(-100%);
+    transition: transform .25s ease;
+  }
+  .left-panel.mobile-visible { transform: translateX(0); }
+
+  .center-panel {
+    position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+  }
+  .center-panel.mobile-hidden { display: none; }
+
+  .right-panel {
+    position: absolute; top: 0; right: 0; bottom: 0;
+    width: 100%; z-index: 10;
+    transform: translateX(100%);
+    transition: transform .25s ease;
+  }
+  .right-panel.mobile-visible { transform: translateX(0); }
+
+  /* 하단 탭바 표시 */
+  .mobile-panel-tabs { display: flex; }
+  #editorScreen { padding-bottom: 52px; }
+
+  /* 문서 페이지 */
+  .doc-page { width: 100%; margin: 0; min-height: auto; padding: 24px 16px 40px; border-radius: 0; box-shadow: none; }
+  #pane-doc { padding: 0 0 20px; }
+
+  /* 인라인 에디터 */
+  #inlineEditor { width: calc(100vw - 20px); left: 10px !important; right: 10px !important; }
+
+  /* API 키 모달 */
+  .km-box { padding: 20px 18px; }
+
+  /* 업로드 화면 */
+  .up-wrap { width: calc(100% - 32px); padding: 32px 24px 28px; }
+}
+
+/* ══ 반응형 — 소형 모바일 (≤480px) ══ */
+@media (max-width: 480px) {
+  .up-title { font-size: 16px; }
+  .up-icon { font-size: 42px; }
+  .q-btns { gap: 4px; }
+  .q-btn { font-size: 10.5px; padding: 4px 9px; }
+  #chatInput { font-size: 14px; }
+}
+</style>
+</head>
+<body>
+
+<!-- ══ 업로드 화면 ══ -->
+<div id="uploadScreen" role="main">
+  <div class="up-wrap">
+    <div class="up-icon" aria-hidden="true">📄</div>
+    <h1 class="up-title">HWP AI 편집기</h1>
+    <div class="up-sub">한글(HWP / HWPX) 파일을 업로드하면 AI가 문서 내용을 읽고<br>내용 입력·수정·편집·삭제를 도와드립니다.</div>
+    <div class="up-zone" id="upZone" role="button" tabindex="0"
+         aria-label="HWP 파일 업로드 영역. 클릭하거나 파일을 드래그하세요"
+         onclick="document.getElementById('fileInput').click()"
+         onkeydown="if(event.key==='Enter'||event.key===' '){document.getElementById('fileInput').click();}"
+         ondragover="onDragOver(event)" ondragleave="onDragLeave()" ondrop="onDrop(event)">
+      <div class="up-zone-text">📂 <b>클릭하여 파일 선택</b> 또는 여기로 드래그</div>
+      <div class="up-note">.hwp · .hwpx 파일 지원</div>
+    </div>
+    <div class="prog-bar" id="progBar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"><div class="prog-fill" id="progFill"></div></div>
+    <div class="prog-txt" id="progTxt" style="display:none" aria-live="polite"></div>
+  </div>
+  <input type="file" id="fileInput" accept=".hwp,.hwpx" onchange="onFileSelect(event)" aria-label="HWP/HWPX 파일 선택">
+</div>
+
+<!-- ══ 편집기 화면 ══ -->
+<div id="editorScreen" style="flex-direction:column">
+
+  <!-- 메뉴바 -->
+  <div class="menu-bar" id="menuBar" role="menubar" aria-label="메뉴">
+    <!-- 파일 -->
+    <div class="menu-item" id="mFile" role="menuitem" tabindex="0"
+         onclick="toggleMenu('mFile')" onkeydown="if(event.key==='Enter'||event.key===' '){toggleMenu('mFile');}">파일
+      <div class="dropdown">
+        <div class="dd-item" onclick="menuAct('open')">
+          <span class="dd-icon">📂</span>새 파일 열기
+          <span class="dd-shortcut">Ctrl+O</span>
+        </div>
+        <div class="dd-sep"></div>
+        <div class="dd-item" onclick="menuAct('save')">
+          <span class="dd-icon">💾</span>HWP 저장 (다운로드)
+          <span class="dd-shortcut">Ctrl+S</span>
+        </div>
+        <div class="dd-sep"></div>
+        <div class="dd-item danger" onclick="menuAct('reset')">
+          <span class="dd-icon">🗑</span>세션 초기화
+        </div>
+      </div>
+    </div>
+    <!-- 편집 -->
+    <div class="menu-item" id="mEdit" role="menuitem" tabindex="0"
+         onclick="toggleMenu('mEdit')" onkeydown="if(event.key==='Enter'||event.key===' '){toggleMenu('mEdit');}">편집
+      <div class="dropdown">
+        <div class="dd-item" id="ddClearCell" onclick="menuAct('clearCell')">
+          <span class="dd-icon">✂️</span>현재 셀 내용 삭제
+        </div>
+        <div class="dd-item danger" id="ddClearAll" onclick="menuAct('clearAll')">
+          <span class="dd-icon">🧹</span>전체 셀 초기화
+        </div>
+        <div class="dd-sep"></div>
+        <div class="dd-item" onclick="menuAct('fillNext')">
+          <span class="dd-icon">⏭</span>다음 빈 셀로 이동
+          <span class="dd-shortcut">Tab</span>
+        </div>
+        <div class="dd-sep"></div>
+        <div class="dd-item" onclick="menuAct('apiKey')">
+          <span class="dd-icon">🔑</span>API 키 변경
+        </div>
+      </div>
+    </div>
+    <!-- 보기 -->
+    <div class="menu-item" id="mView" role="menuitem" tabindex="0"
+         onclick="toggleMenu('mView')" onkeydown="if(event.key==='Enter'||event.key===' '){toggleMenu('mView');}">보기
+      <div class="dropdown">
+        <div class="dd-item" onclick="menuAct('viewDoc')">
+          <span class="dd-icon">📄</span>문서 보기
+        </div>
+        <div class="dd-item" onclick="menuAct('viewEdit')">
+          <span class="dd-icon">✏️</span>셀 편집 보기
+        </div>
+        <div class="dd-sep"></div>
+        <div class="dd-item" id="ddFilterEmpty" onclick="menuAct('filterEmpty')">
+          <span class="dd-icon">🔍</span>미작성 셀만 표시
+        </div>
+        <div class="dd-item" id="ddFilterAll" onclick="menuAct('filterAll')">
+          <span class="dd-icon">☰</span>전체 셀 표시
+        </div>
+        <div class="dd-sep"></div>
+        <div class="dd-item" onclick="menuAct('stats')">
+          <span class="dd-icon">📊</span>작성 현황 보기
+        </div>
+      </div>
+    </div>
+    <div style="margin-left:auto; display:flex; align-items:center; gap:4px;">
+      <span id="menuProgress" style="font-size:11px;color:rgba(255,255,255,.6)"></span>
+    </div>
+  </div>
+
+  <!-- 툴바 -->
+  <div class="tool-bar">
+    <span class="logo">✦ HWP <em>AI</em></span>
+    <span class="file-name" id="hFile">—</span>
+    <span id="modeBadge" style="
+      font-size:10px; padding:2px 7px; border-radius:3px; margin-left:6px;
+      background:rgba(255,255,255,.13); border:1px solid rgba(255,255,255,.25);
+      color:rgba(255,255,255,.7); white-space:nowrap; flex-shrink:0;
+    "></span>
+    <div class="tb-sep"></div>
+    <span id="apiKeyBadge" onclick="openKeyModal()" role="button" tabindex="0"
+          onkeydown="if(event.key==='Enter'||event.key===' '){openKeyModal();}"
+          aria-label="API 키 설정"></span>
+    <div class="tb-sep" aria-hidden="true"></div>
+    <button class="tb-btn save" onclick="exportFile()" aria-label="편집된 HWP 파일 다운로드">💾 HWP 저장</button>
+    <div class="status-dot" id="statusDot" role="status" aria-label="연결 상태"></div>
+  </div>
+
+  <!-- 본문 -->
+  <div class="editor-body">
+
+    <!-- 왼쪽: 셀 목록 -->
+    <div class="left-panel" id="leftPanel" role="navigation" aria-label="입력 항목 목록">
+      <div class="pn-header">
+        <div class="pn-title-row">
+          <span class="pn-title" id="panelTitle">📋 입력 항목</span>
+          <span class="pn-count" id="cellCount" aria-live="polite">0</span>
+        </div>
+        <div class="pn-progress" role="progressbar" aria-labelledby="pnFilledCount" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="pnProgressBar">
+          <div class="pn-prog-bar"><div class="pn-prog-fill" id="pnProgFill" style="width:0%"></div></div>
+          <div class="pn-prog-txt">
+            <span><strong id="pnFilledCount">0</strong>개 작성 완료</span>
+            <span id="pnPct">0%</span>
+          </div>
+        </div>
+        <div class="pn-search">
+          <span class="pn-search-icon" aria-hidden="true">🔍</span>
+          <label for="pnSearch" class="sr-only">항목 검색</label>
+          <input id="pnSearch" type="search" placeholder="항목 검색..." oninput="renderCells()" aria-label="입력 항목 검색" />
+        </div>
+      </div>
+      <div class="cells-list" id="cellsList" role="list" aria-label="편집 가능한 셀 목록">
+        <div style="padding:20px;text-align:center;color:var(--text-muted);font-size:12px" aria-live="polite">로딩 중...</div>
+      </div>
+    </div>
+
+    <!-- 가운데: 문서 -->
+    <div class="center-panel" id="centerPanel" role="main">
+      <div class="tab-bar" role="tablist" aria-label="보기 모드">
+        <div class="tab active" id="tabDoc" role="tab" tabindex="0" aria-selected="true" aria-controls="pane-doc"
+             onclick="setTab('doc')" onkeydown="if(event.key==='Enter'||event.key===' '){setTab('doc');}">📄 문서 보기</div>
+        <div class="tab" id="tabEdit" role="tab" tabindex="-1" aria-selected="false" aria-controls="pane-edit"
+             onclick="setTab('edit')" onkeydown="if(event.key==='Enter'||event.key===' '){setTab('edit');}">✏️ 셀 편집</div>
+      </div>
+
+      <!-- 문서 뷰 -->
+      <div class="tab-pane active" id="pane-doc" role="tabpanel" aria-labelledby="tabDoc">
+        <div style="padding:20px;text-align:center;color:var(--text-muted)">문서 로딩 중...</div>
+      </div>
+
+      <!-- 셀 편집 -->
+      <div class="tab-pane" id="pane-edit" role="tabpanel" aria-labelledby="tabEdit">
+        <div class="empty-hint" id="editHint">
+          <div class="icon">✏️</div>
+          <p>왼쪽 목록에서 셀을 선택하거나<br>문서에서 노란 항목을 클릭하세요</p>
+        </div>
+        <div id="editForm" style="display:none;flex:1;overflow-y:auto;padding:20px 24px;background:var(--panel-bg)">
+          <div class="edit-card">
+            <div class="ec-label">항목 (컨텍스트)</div>
+            <div class="ec-ctx" id="ecCtx">—</div>
+            <div class="ec-label">내용 편집</div>
+            <textarea class="ec-area" id="ecArea" placeholder="내용을 입력하세요..."></textarea>
+            <div class="ec-actions">
+              <button class="btn btn-save" onclick="saveCell()">저장</button>
+              <button class="btn btn-del" onclick="deleteCell()">삭제</button>
+              <span class="ec-toast" id="ecToast"></span>
+              <span class="ec-meta" id="ecMeta"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 오른쪽: AI 채팅 -->
+    <div class="right-panel" id="rightPanel" role="complementary" aria-label="AI 어시스턴트">
+      <div class="rp-header">
+        <span class="rp-title">🤖 AI 어시스턴트</span>
+        <span class="rp-badge">Claude</span>
+      </div>
+      <div class="chat-list" id="chatList" role="log" aria-live="polite" aria-label="대화 내역">
+        <div class="msg msg-ai">
+          <div class="bbl">안녕하세요! HWP 문서 편집을 도와드립니다 😊
+
+왼쪽 목록에서 셀을 클릭해 직접 편집하거나, 아래에서 원하는 내용을 요청하세요.
+
+<b>예시:</b>
+• "과제명 입력해줘"
+• "기대효과 3가지로 작성해줘"
+• "5번 셀 내용 삭제해줘"</div>
+        </div>
+      </div>
+      <div class="chat-foot">
+        <!-- 선택된 셀 칩 -->
+        <div id="selectedCellChip">
+          <span class="scc-icon">📌</span>
+          <div class="scc-body">
+            <div class="scc-label" id="sccLabel">항목명</div>
+            <div class="scc-sub" id="sccSub">선택됨 — 이 항목에 대해 AI에게 요청하세요</div>
+          </div>
+          <button class="scc-btn" onclick="ask('선택한 셀 작성해줘')">✍️ 작성 요청</button>
+          <button class="scc-close" onclick="clearActive()" title="선택 해제">✕</button>
+        </div>
+
+        <div class="q-btns">
+          <button class="q-btn" onclick="ask('선택한 셀 작성해줘')">현재 셀 작성</button>
+          <button class="q-btn" onclick="ask('빈 셀 목록 알려줘')">빈 셀 확인</button>
+          <button class="q-btn" onclick="ask('문서 구조 설명해줘')">문서 구조</button>
+        </div>
+
+        <!-- AI 처리 상태바 -->
+        <div id="aiStatusBar">
+          <div class="as-top">
+            <span class="as-icon" id="asIcon">⏳</span>
+            <span class="as-label" id="asLabel">AI 분석 중...</span>
+            <span class="as-meta" id="asMeta"></span>
+          </div>
+          <div class="as-track">
+            <div class="as-fill indeterminate" id="asFill"></div>
+          </div>
+          <div class="as-steps">
+            <span class="as-step" id="step1">① 요청 분석</span>
+            <span class="as-step" id="step2">② 응답 생성</span>
+            <span class="as-step" id="step3">③ 문서 적용</span>
+          </div>
+        </div>
+
+        <div class="input-row">
+          <label for="chatInput" class="sr-only">AI에게 메시지 입력</label>
+          <textarea id="chatInput" placeholder="메시지 입력 (Enter 전송 / Shift+Enter 줄바꿈)" rows="1"
+                    aria-label="AI에게 메시지 입력" aria-describedby="chatInputHint"></textarea>
+          <button id="sendBtn" onclick="sendMsg()" aria-label="메시지 전송">전송</button>
+        </div>
+        <div id="chatInputHint" class="sr-only">Enter로 전송, Shift+Enter로 줄바꿈</div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- 모바일 하단 패널 탭바 -->
+  <nav class="mobile-panel-tabs" aria-label="패널 전환">
+    <div class="mpt-inner">
+      <button class="mpt-btn" id="mptCells" onclick="mobilePanel('cells')" aria-pressed="false" aria-label="입력 항목 목록">
+        <span class="mpt-icon" aria-hidden="true">📋</span>
+        <span>항목</span>
+      </button>
+      <button class="mpt-btn active" id="mptDoc" onclick="mobilePanel('doc')" aria-pressed="true" aria-label="문서 보기">
+        <span class="mpt-icon" aria-hidden="true">📄</span>
+        <span>문서</span>
+      </button>
+      <button class="mpt-btn" id="mptChat" onclick="mobilePanel('chat')" aria-pressed="false" aria-label="AI 어시스턴트">
+        <span class="mpt-icon" aria-hidden="true">🤖</span>
+        <span>AI</span>
+      </button>
+    </div>
+  </nav>
+</div>
+
+<!-- 인라인 편집 팝오버 -->
+<div id="inlineEditor" role="dialog" aria-modal="true" aria-labelledby="ieCtx">
+  <div class="ie-header">
+    <span class="ie-icon" aria-hidden="true">✏️</span>
+    <span class="ie-ctx" id="ieCtx">항목명</span>
+    <button class="ie-close" onclick="closeInline()" aria-label="닫기">✕</button>
+  </div>
+  <div class="ie-body">
+    <label for="ieTextarea" class="sr-only">셀 내용 편집</label>
+    <textarea id="ieTextarea" placeholder="내용을 입력하세요..."
+              onkeydown="onIeKey(event)" aria-describedby="ieHint"></textarea>
+  </div>
+  <div class="ie-footer">
+    <span class="ie-hint" id="ieHint">Ctrl+Enter 저장 · Esc 닫기</span>
+    <button class="ie-btn del" onclick="saveInline('')" aria-label="셀 내용 삭제">삭제</button>
+    <button class="ie-btn cancel" onclick="closeInline()">취소</button>
+    <button class="ie-btn save" onclick="saveInline()">저장</button>
+  </div>
+</div>
+
+<!-- API 키 모달 -->
+<div id="keyModal" onclick="closeKeyModal(event)" role="dialog" aria-modal="true" aria-labelledby="keyModalTitle">
+  <div class="km-box">
+    <div class="km-title" id="keyModalTitle">🔑 Anthropic API 키 설정</div>
+    <div class="km-desc" id="keyModalDesc">
+      본인의 Anthropic API 키를 입력하면 AI 편집 기능을 사용할 수 있습니다.<br>
+      키는 브라우저 세션에만 저장되며 탭을 닫으면 자동으로 삭제됩니다.
+    </div>
+    <label for="keyModalInput" class="sr-only">Anthropic API 키</label>
+    <input id="keyModalInput" class="km-input" type="password"
+           placeholder="sk-ant-api03-..." onkeydown="onKeyModalEnter(event)"
+           aria-describedby="keyModalDesc" autocomplete="off" />
+    <div class="km-actions">
+      <button class="km-btn danger" onclick="clearApiKey()">키 삭제</button>
+      <button class="km-btn secondary" onclick="closeKeyModal()">취소</button>
+      <button class="km-btn primary" onclick="saveApiKey()">저장</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ══ 상태 ══ */
+const S = {
+  file: null,
+  cells: [],
+  texts: [],
+  items: [],   // 문단+표 혼합 구조
+  active: null,
+  history: [],
+  streaming: false,
+  tab: 'doc',
+};
+
+/* ══ API 키 ══ */
+const SERVER_API_KEY = true; // 서버에 env 키 설정됨 여부
+
+function getApiKey() {
+  return sessionStorage.getItem('anthropic_api_key') || '';
+}
+
+function updateKeyBadge() {
+  const badge = document.getElementById('apiKeyBadge');
+  if (!badge) return;
+  const key = getApiKey();
+  if (key) {
+    badge.className = 'set';
+    badge.textContent = '✓ API 키 설정됨 ✎';
+  } else if (SERVER_API_KEY) {
+    badge.className = 'set';
+    badge.textContent = '✓ API 키 설정됨 ✎';
+  } else {
+    badge.className = 'unset';
+    badge.textContent = '⚠ API 키 없음 — 클릭하여 입력';
+  }
+}
+
+function openKeyModal() {
+  const modal = document.getElementById('keyModal');
+  const input = document.getElementById('keyModalInput');
+  input.value = getApiKey();
+  modal.classList.add('open');
+  setTimeout(() => input.focus(), 50);
+}
+
+function closeKeyModal(e) {
+  if (e && e.target !== document.getElementById('keyModal')) return;
+  document.getElementById('keyModal').classList.remove('open');
+}
+
+function saveApiKey() {
+  const val = document.getElementById('keyModalInput').value.trim();
+  if (val) {
+    sessionStorage.setItem('anthropic_api_key', val);
+  } else {
+    sessionStorage.removeItem('anthropic_api_key');
+  }
+  document.getElementById('keyModal').classList.remove('open');
+  updateKeyBadge();
+}
+
+function clearApiKey() {
+  sessionStorage.removeItem('anthropic_api_key');
+  document.getElementById('keyModalInput').value = '';
+  document.getElementById('keyModal').classList.remove('open');
+  updateKeyBadge();
+}
+
+function onKeyModalEnter(e) {
+  if (e.key === 'Enter') saveApiKey();
+  if (e.key === 'Escape') closeKeyModal();
+}
+
+/* 페이지 로드 시 배지 초기화 */
+document.addEventListener('DOMContentLoaded', updateKeyBadge);
+
+/* ══ 업로드 ══ */
+function onDragOver(e) { e.preventDefault(); document.getElementById('upZone').classList.add('drag'); }
+function onDragLeave() { document.getElementById('upZone').classList.remove('drag'); }
+function onDrop(e) { e.preventDefault(); onDragLeave(); const f = e.dataTransfer.files[0]; if (f) upload(f); }
+function onFileSelect(e) { const f = e.target.files[0]; if (f) upload(f); }
+function openNewFile() { document.getElementById('fileInput').value = ''; document.getElementById('fileInput').click(); }
+
+async function upload(file) {
+  const bar = document.getElementById('progBar');
+  const fill = document.getElementById('progFill');
+  const txt = document.getElementById('progTxt');
+  bar.style.display = 'block'; txt.style.display = 'block';
+  fill.style.width = '20%'; txt.textContent = file.name + ' 분석 중...';
+
+  const fd = new FormData(); fd.append('file', file);
+  try {
+    fill.style.width = '60%';
+    const r = await fetch('/api/upload', { method: 'POST', body: fd });
+    fill.style.width = '95%';
+    const d = await r.json();
+    if (!d.ok) { txt.textContent = '오류: ' + d.error; txt.style.color = 'red'; return; }
+    S.file = d.filename;
+    fill.style.width = '100%';
+    await startEditor();
+  } catch(e) { txt.textContent = '오류: ' + e.message; }
+}
+
+/* ══ 에디터 초기화 ══ */
+async function startEditor() {
+  await Promise.all([loadCells(), loadDoc()]);
+  document.getElementById('uploadScreen').style.display = 'none';
+  document.getElementById('editorScreen').style.display = 'flex';
+  document.getElementById('hFile').textContent = S.file || 'document.hwp';
+  document.getElementById('statusDot').className = 'status-dot ok';
+  updateKeyBadge();
+  updateSelectedChip();
+}
+
+async function loadCells() {
+  const d = await fetch('/api/structure').then(r => r.json());
+  S.cells = d.cells || [];
+  document.getElementById('cellCount').textContent = S.cells.length;
+  renderCells();
+}
+
+async function loadDoc() {
+  const d = await fetch('/api/document').then(r => r.json());
+  S.texts = d.paragraphs || [];
+  S.items = d.items   || [];
+  renderDoc();
+}
+
+/* ══ 셀 목록 ══ */
+function renderCells() {
+  const el     = document.getElementById('cellsList');
+  const query  = (document.getElementById('pnSearch')?.value || '').trim().toLowerCase();
+  let list     = _cellFilter === 'empty' ? S.cells.filter(c => !isFilled(c)) : S.cells;
+  if (query)   list = list.filter(c => ctxLabel(c).toLowerCase().includes(query) || (c.text||'').toLowerCase().includes(query));
+
+  // 진행률 업데이트
+  updateMenuProgress();
+
+  if (!list.length) {
+    el.innerHTML = `<div style="padding:24px 16px;text-align:center;font-size:12px;color:var(--text-muted)">
+      ${query ? '검색 결과가 없습니다' : _cellFilter === 'empty' ? '🎉 모든 항목이 작성되었습니다!' : '항목 없음'}</div>`;
+    return;
+  }
+
+  // 미작성 / 작성됨 두 그룹으로 분리
+  const empty  = list.filter(c => !isFilled(c));
+  const filled = list.filter(c =>  isFilled(c));
+
+  const renderItem = (c, idx) => {
+    const isF  = isFilled(c);
+    const isAct = S.active && S.active.cell_id === c.cell_id;
+    const label = ctxLabel(c);
+    const preview = isF ? c.text.replace(/\n/g,' ').substring(0, 50) : null;
+    const ariaLabel = `${idx + 1}번 항목: ${label}. ${isF ? '작성됨: ' + (preview||'') : '미작성'}`;
+    return `<div class="cell-item${isAct ? ' active' : ''}" onclick="pick(${c.cell_id})"
+             role="listitem button" tabindex="0" aria-label="${x(ariaLabel)}" aria-pressed="${isAct}"
+             onkeydown="if(event.key==='Enter'||event.key===' '){pick(${c.cell_id});}">
+      <div class="ci-dot ${isF ? 'filled' : 'empty'}" aria-hidden="true">${isF ? '✓' : idx + 1}</div>
+      <div class="ci-body">
+        <div class="ci-label">${x(label)}</div>
+        ${preview
+          ? `<div class="ci-preview filled">${x(preview)}</div>`
+          : `<div class="ci-preview hint">클릭하여 입력하세요</div>`}
+      </div>
+      ${isF ? `<button class="ci-edit-btn" onclick="event.stopPropagation();pickInline(${c.cell_id}, this.closest('.cell-item'))" aria-label="${x(label)} 수정" tabindex="-1">✎ 수정</button>` : ''}
+    </div>`;
+  };
+
+  let html = '';
+  if (!query && _cellFilter === 'all' && empty.length && filled.length) {
+    // 두 섹션 모두 있을 때만 구분자 표시
+    if (empty.length)  html += `<div class="ci-section">미작성 (${empty.length})</div>`  + empty.map(renderItem).join('');
+    if (filled.length) html += `<div class="ci-section">작성 완료 (${filled.length})</div>` + filled.map(renderItem).join('');
+  } else {
+    html = list.map(renderItem).join('');
+  }
+
+  el.innerHTML = html;
+}
+
+/* ══ 문서 뷰 — 페이지 분할 + 표 렌더링 ══ */
+
+const PAGE_CONTENT_H = 906;
+
+// 아이템 높이 추정
+function estimateItemH(item, byIdx) {
+  if (item.type === 'table') {
+    return item.num_rows * 36 + 14;
+  }
+  // para
+  const lv  = Math.min(item.level || 0, 4);
+  const baseH = [0, 34, 28, 24, 22, 22][lv + 1] || 24;
+  const textLen = (item.text || '').length || 1;
+  const lines   = Math.max(1, Math.ceil(textLen / 50));
+  return baseH + (lines - 1) * 22;
+}
+
+// 표 한 장 HTML 생성
+function renderTableHtml(item, byIdx, actId) {
+  const rows = item.num_rows;
+  const cols = item.num_cols;
+
+  // 이미 처리된 (merged) 셀 추적
+  const filled_coords = new Set();
+
+  let html = '<table class="doc-tbl">';
+  for (let r = 0; r < rows; r++) {
+    html += '<tr>';
+    for (let c = 0; c < cols; c++) {
+      if (filled_coords.has(`${r},${c}`)) continue;
+
+      const key  = `${r},${c}`;
+      const cell = item.cells[key];
+
+      if (!cell) {
+        html += '<td></td>';
+        continue;
+      }
+
+      const rs = cell.row_span || 1;
+      const cs = cell.col_span || 1;
+
+      // 병합된 좌표 등록
+      for (let dr = 0; dr < rs; dr++)
+        for (let dc = 0; dc < cs; dc++)
+          filled_coords.add(`${r + dr},${c + dc}`);
+
+      // 편집 가능 셀 여부 확인
+      const ridx    = cell.record_idx;
+      const editCell= ridx != null ? byIdx[ridx] : null;
+      const isAct   = editCell && editCell.cell_id === actId;
+      const isFill  = editCell && isFilled(editCell);
+
+      let tdCls = '';
+      let tdAttrs = '';
+      if (editCell) {
+        tdCls = 'cell ' + (isAct ? 'active' : isFill ? 'filled' : 'empty');
+        const ctxTxt = x(ctxLabel(editCell));
+        tdAttrs = `data-cid="${editCell.cell_id}" onclick="pickInline(${editCell.cell_id}, this)"
+          role="button" tabindex="0" aria-label="${ctxTxt}: ${isFill ? x((editCell.text||'').substring(0,40)) : '미작성, 클릭하여 입력'}"
+          onkeydown="if(event.key==='Enter'||event.key===' '){pickInline(${editCell.cell_id}, this);}"`;
+      }
+
+      const spanAttrs = (rs > 1 ? ` rowspan="${rs}"` : '') + (cs > 1 ? ` colspan="${cs}"` : '');
+
+      // 셀 텍스트 — 여러 단락이면 줄바꿈
+      let inner = '';
+      if (cell.texts && cell.texts.length) {
+        inner = cell.texts.filter(t => t).map(t => `<span>${x(t)}</span>`).join('<br>');
+      }
+
+      html += `<td class="${tdCls}" ${tdAttrs}${spanAttrs}>${inner}</td>`;
+    }
+    html += '</tr>';
+  }
+  html += '</table>';
+  return html;
+}
+
+function renderDoc() {
+  const pane = document.getElementById('pane-doc');
+  const src  = S.items.length ? S.items : S.texts.map(p => ({ type: 'para', ...p }));
+
+  if (!src.length) {
+    pane.innerHTML = '<div style="padding:60px;text-align:center;color:rgba(255,255,255,.5)">문서 내용 없음</div>';
+    return;
+  }
+
+  const byIdx = {};
+  S.cells.forEach(c => byIdx[c.record_idx] = c);
+  const actId = S.active ? S.active.cell_id : -1;
+
+  // 각 아이템을 HTML 조각 + 높이로 변환
+  const frags = [];
+  let prevLv  = 0;
+
+  src.forEach(item => {
+    if (item.type === 'table') {
+      frags.push({ html: renderTableHtml(item, byIdx, actId), h: estimateItemH(item, byIdx) });
+      prevLv = 0;
+      return;
+    }
+
+    // para
+    const lv  = Math.min(item.level || 0, 4);
+    const txt = item.text || '';
+
+    const editCell = byIdx[item.record_idx];
+
+    // 편집 가능 셀이 아닌 경우에만 빈 텍스트 skip
+    if (!txt.trim() && !editCell) return;
+
+    if (lv === 0 && prevLv > 0) {
+      frags.push({ html: '<hr class="doc-sep">', h: 18 });
+    }
+
+    const isAct    = editCell && editCell.cell_id === actId;
+    const isFill   = editCell && isFilled(editCell);
+
+    let cls = `doc-p lv${lv}`;
+    let attrs = '';
+    if (editCell) {
+      cls  += ' cell ' + (isAct ? 'active' : isFill ? 'filled' : 'empty');
+      const ctxTxt = x(ctxLabel(editCell));
+      const isPlaceholder = !txt.trim() || txt.trim() === '·' || txt.trim() === '•';
+      const mainTxt = (isPlaceholder && !isFill) ? '' : x(txt);
+      const hint = isFill
+        ? `<span class="cell-placeholder" style="color:#2e9e58;border-left-color:#4caf80;">✎ 수정</span>`
+        : `<span class="cell-placeholder">✎ 클릭하여 입력</span>`;
+      const dispTxt = mainTxt + hint;
+      attrs = `data-cid="${editCell.cell_id}" onclick="pickInline(${editCell.cell_id}, this)"
+        role="button" tabindex="0" aria-label="${ctxTxt}: ${isFill ? x((editCell.text||'').substring(0,40)) : '미작성, 클릭하여 입력'}"
+        onkeydown="if(event.key==='Enter'||event.key===' '){pickInline(${editCell.cell_id}, this);}"`;
+      frags.push({
+        html: `<div class="${cls}" ${attrs}>${dispTxt}</div>`,
+        h: estimateItemH(item, byIdx),
+      });
+      prevLv = lv;
+      return;
+    }
+
+    frags.push({
+      html: `<div class="${cls}" ${attrs}>${x(txt)}</div>`,
+      h: estimateItemH(item, byIdx),
+    });
+    prevLv = lv;
+  });
+
+  // 페이지 분할
+  const pages  = [];
+  let curH     = 0;
+  let curFrags = [];
+
+  frags.forEach(f => {
+    if (curFrags.length > 0 && curH + f.h > PAGE_CONTENT_H) {
+      pages.push(curFrags);
+      curFrags = [];
+      curH     = 0;
+    }
+    curFrags.push(f.html);
+    curH += f.h;
+  });
+  if (curFrags.length) pages.push(curFrags);
+
+  const fname  = S.file || 'document.hwp';
+  const cnt    = S.cells.length;
+  const filled = S.cells.filter(isFilled).length;
+  const total  = pages.length;
+
+  const pagesHtml = pages.map((pg, i) => `
+    <div class="doc-page">
+      ${pg.join('')}
+      <div class="doc-page-num">— ${i + 1} —</div>
+    </div>
+    ${i < total - 1 ? `<div class="doc-break-label">— ${i + 2}페이지 —</div>` : ''}
+  `).join('');
+
+  pane.innerHTML = `
+    <div class="doc-infobar">
+      <span>📄</span>
+      <span class="di-fname">${x(fname)}</span>
+      <span class="di-meta">총 ${total}페이지 · 항목 ${cnt}개 · 작성 ${filled}개</span>
+    </div>
+    ${pagesHtml}`;
+}
+
+/* ══ 셀 선택 (왼쪽 패널 → 문서 뷰 스크롤 + 스포트라이트) ══ */
+function pick(cellId) {
+  closeInline();
+  S.active = S.cells.find(c => c.cell_id === cellId) || null;
+  renderCells();
+  renderDoc();
+  renderEditForm();
+  updateSelectedChip();
+
+  // 문서 탭으로 전환 후 해당 셀로 스크롤
+  setTab('doc');
+  setTimeout(() => {
+    const el = document.querySelector(`[data-cid="${cellId}"]`);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    // 스포트라이트 pulse
+    el.classList.remove('spotlight');
+    void el.offsetWidth; // reflow
+    el.classList.add('spotlight');
+    setTimeout(() => el.classList.remove('spotlight'), 800);
+  }, 60);
+}
+
+function clearActive() {
+  S.active = null;
+  renderCells();
+  renderDoc();
+  renderEditForm();
+  updateSelectedChip();
+}
+
+function updateSelectedChip() {
+  const chip  = document.getElementById('selectedCellChip');
+  const label = document.getElementById('sccLabel');
+  const sub   = document.getElementById('sccSub');
+  if (!chip) return;
+
+  if (!S.active) {
+    chip.classList.remove('show');
+    return;
+  }
+
+  const c = S.active;
+  label.textContent = ctxLabel(c) || `항목 #${c.cell_id}`;
+  sub.textContent   = isFilled(c)
+    ? `작성됨 · ${c.text.replace(/\n/g,' ').substring(0,40)}${c.text.length>40?'…':''}`
+    : '미작성 — 이 항목에 대해 AI에게 요청하세요';
+  chip.classList.add('show');
+}
+
+/* ══ 인라인 편집 팝오버 ══ */
+let _inlineCellId = null;
+let _inlineAnchorEl = null;
+
+function pickInline(cellId, anchorEl) {
+  // 같은 셀 다시 클릭 시 닫기
+  if (_inlineCellId === cellId) { closeInline(); return; }
+
+  closeInline();
+  _inlineCellId = cellId;
+  _inlineAnchorEl = anchorEl || document.querySelector(`[data-cid="${cellId}"]`);
+
+  const cell = S.cells.find(c => c.cell_id === cellId);
+  if (!cell) return;
+
+  // 활성 셀 표시 (좌측 패널 + AI 칩 동기화)
+  S.active = cell;
+  renderCells();
+  updateSelectedChip();
+
+  // 팝오버 내용 세팅
+  document.getElementById('ieCtx').textContent = ctxLabel(cell) || `항목 #${cellId}`;
+  const ta = document.getElementById('ieTextarea');
+  ta.value = (isFilled(cell) ? cell.text : '');
+
+  // 위치 계산
+  positionInline(_inlineAnchorEl);
+
+  const editor = document.getElementById('inlineEditor');
+  editor.classList.add('show');
+
+  // 앵커 셀 강조
+  if (_inlineAnchorEl) _inlineAnchorEl.classList.add('editing');
+
+  setTimeout(() => { ta.focus(); ta.selectionStart = ta.value.length; }, 50);
+}
+
+function positionInline(anchor) {
+  const editor = document.getElementById('inlineEditor');
+  if (!anchor) return;
+
+  const rect   = anchor.getBoundingClientRect();
+  const vpW    = window.innerWidth;
+  const vpH    = window.innerHeight;
+  const eW     = 480;
+  const eH     = 260; // 예상 높이
+
+  let top  = rect.bottom + 6;
+  let left = rect.left;
+
+  // 오른쪽 잘림 방지
+  if (left + eW > vpW - 12) left = vpW - eW - 12;
+  if (left < 12) left = 12;
+
+  // 아래 공간 부족 시 위로
+  if (top + eH > vpH - 12) top = rect.top - eH - 6;
+  if (top < 12) top = 12;
+
+  editor.style.top  = top  + 'px';
+  editor.style.left = left + 'px';
+}
+
+function closeInline() {
+  const editor = document.getElementById('inlineEditor');
+  editor.classList.remove('show');
+  if (_inlineAnchorEl) {
+    _inlineAnchorEl.classList.remove('editing');
+    _inlineAnchorEl = null;
+  }
+  _inlineCellId = null;
+}
+
+async function saveInline(textOverride) {
+  if (_inlineCellId === null) return;
+  const text = textOverride !== undefined ? textOverride : document.getElementById('ieTextarea').value;
+  const cellId = _inlineCellId;
+  closeInline();
+  await fill(cellId, text);
+  // 저장 후 문서 뷰 유지
+  showToastMsg(text ? '✓ 저장 완료' : '✓ 내용 삭제됨');
+}
+
+function onIeKey(e) {
+  if (e.key === 'Escape') { closeInline(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); saveInline(); }
+}
+
+// 팝오버 바깥 클릭 시 닫기
+document.addEventListener('mousedown', e => {
+  const editor = document.getElementById('inlineEditor');
+  if (editor.classList.contains('show') &&
+      !editor.contains(e.target) &&
+      !e.target.closest('.doc-p.cell')) {
+    closeInline();
+  }
+});
+
+// 스크롤 시 위치 재조정
+document.addEventListener('scroll', () => {
+  if (_inlineAnchorEl && document.getElementById('inlineEditor').classList.contains('show')) {
+    positionInline(_inlineAnchorEl);
+  }
+}, true);
+
+/* ══ 편집 폼 ══ */
+function renderEditForm() {
+  const hint = document.getElementById('editHint');
+  const form = document.getElementById('editForm');
+  if (!S.active) { hint.style.display = 'flex'; form.style.display = 'none'; return; }
+  hint.style.display = 'none'; form.style.display = 'block';
+  const c = S.active;
+  document.getElementById('ecCtx').textContent  = c.context || '(컨텍스트 없음)';
+  document.getElementById('ecArea').value       = (c.text && c.text !== '·') ? c.text : '';
+  document.getElementById('ecMeta').textContent = `cell_id: ${c.cell_id}  /  record: ${c.record_idx}  /  span: ${c.span}`;
+  document.getElementById('ecToast').style.display = 'none';
+}
+
+/* ══ 저장 / 삭제 ══ */
+async function saveCell() {
+  if (!S.active) return;
+  await fill(S.active.cell_id, document.getElementById('ecArea').value, true);
+}
+async function deleteCell() {
+  if (!S.active || !confirm('이 셀 내용을 삭제하시겠습니까?')) return;
+  await fill(S.active.cell_id, '', true);
+}
+
+async function fill(cellId, text, toast = false) {
+  const res  = await fetch('/api/fill', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cell_id: cellId, text }),
+  });
+  const data = await res.json();
+
+  if (toast) {
+    const t = document.getElementById('ecToast');
+    t.textContent  = data.ok ? '✓ 저장 완료' : '✗ 오류: ' + (data.error || '');
+    t.className    = 'ec-toast ' + (data.ok ? 'ok' : 'err');
+    t.style.display = 'inline';
+    setTimeout(() => { t.style.display = 'none'; }, 3000);
+  }
+  if (data.ok) {
+    await Promise.all([loadCells(), loadDoc()]);
+    if (S.active) {
+      S.active = S.cells.find(c => c.cell_id === S.active.cell_id) || S.active;
+      if (toast) renderEditForm();
+    }
+    updateSelectedChip();
+    // 인라인 팝오버가 열려 있었으면 새 DOM에서 앵커 재연결
+    if (_inlineCellId !== null) {
+      _inlineAnchorEl = document.querySelector(`[data-cid="${_inlineCellId}"]`);
+    }
+  }
+  return data;
+}
+
+/* ══ 메뉴 드롭다운 ══ */
+let _openMenu = null;
+
+function toggleMenu(id) {
+  const el = document.getElementById(id);
+  const isOpen = el.classList.contains('open');
+  closeAllMenus();
+  if (!isOpen) {
+    el.classList.add('open');
+    _openMenu = id;
+  }
+}
+
+function closeAllMenus() {
+  document.querySelectorAll('.menu-item.open').forEach(el => el.classList.remove('open'));
+  _openMenu = null;
+}
+
+// 메뉴 바깥 클릭 시 닫기
+document.addEventListener('click', e => {
+  if (!e.target.closest('.menu-item')) closeAllMenus();
+});
+
+// 키보드 단축키
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'o') { e.preventDefault(); menuAct('open'); }
+  if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); menuAct('save'); }
+  if (e.key === 'Tab' && S.cells.length && document.getElementById('editorScreen').style.display !== 'none') {
+    e.preventDefault(); menuAct('fillNext');
+  }
+});
+
+let _cellFilter = 'all'; // 'all' | 'empty'
+
+async function menuAct(action) {
+  closeAllMenus();
+  switch (action) {
+    case 'open':
+      document.getElementById('fileInput').value = '';
+      document.getElementById('fileInput').click();
+      break;
+
+    case 'save':
+      exportFile();
+      break;
+
+    case 'reset':
+      if (!confirm('현재 세션을 초기화하면 편집 내용이 모두 지워집니다.\n계속하시겠습니까?')) return;
+      await fetch('/api/reset', { method: 'POST' });
+      location.reload();
+      break;
+
+    case 'clearCell':
+      if (!S.active) { alert('먼저 셀을 선택하세요.'); return; }
+      if (!confirm(`셀 #${S.active.cell_id} 내용을 삭제하시겠습니까?`)) return;
+      await fill(S.active.cell_id, '', true);
+      break;
+
+    case 'clearAll': {
+      const filled = S.cells.filter(isFilled);
+      if (!filled.length) { alert('작성된 셀이 없습니다.'); return; }
+      if (!confirm(`작성된 셀 ${filled.length}개를 모두 초기화하시겠습니까?\n이 작업은 되돌릴 수 없습니다.`)) return;
+      for (const c of filled) await fill(c.cell_id, '');
+      showToastMsg(`${filled.length}개 셀 초기화 완료`);
+      break;
+    }
+
+    case 'fillNext': {
+      const empties = S.cells.filter(c => !isFilled(c));
+      if (!empties.length) { showToastMsg('모든 셀이 작성되었습니다 ✓'); return; }
+      const curIdx = S.active ? empties.findIndex(c => c.cell_id > S.active.cell_id) : 0;
+      const next = empties[curIdx >= 0 ? curIdx : 0];
+      pick(next.cell_id);
+      break;
+    }
+
+    case 'apiKey':
+      openKeyModal();
+      break;
+
+    case 'viewDoc':
+      setTab('doc');
+      break;
+
+    case 'viewEdit':
+      setTab('edit');
+      break;
+
+    case 'filterEmpty':
+      _cellFilter = 'empty';
+      renderCells();
+      showToastMsg('미작성 셀만 표시 중');
+      break;
+
+    case 'filterAll':
+      _cellFilter = 'all';
+      renderCells();
+      showToastMsg('전체 셀 표시 중');
+      break;
+
+    case 'stats':
+      showStatsModal();
+      break;
+  }
+}
+
+function showToastMsg(msg) {
+  let t = document.getElementById('globalToast');
+  if (!t) {
+    t = document.createElement('div');
+    t.id = 'globalToast';
+    t.style.cssText = `position:fixed;bottom:28px;left:50%;transform:translateX(-50%);
+      background:#1a1f2e;color:#fff;padding:9px 20px;border-radius:20px;
+      font-size:12.5px;z-index:9998;box-shadow:0 4px 16px rgba(0,0,0,.3);
+      opacity:0;transition:opacity .2s;pointer-events:none;`;
+    document.body.appendChild(t);
+  }
+  t.textContent = msg;
+  t.style.opacity = '1';
+  clearTimeout(t._tid);
+  t._tid = setTimeout(() => { t.style.opacity = '0'; }, 2500);
+}
+
+function showStatsModal() {
+  const total  = S.cells.length;
+  const filled = S.cells.filter(isFilled).length;
+  const pct    = total ? Math.round(filled / total * 100) : 0;
+  const bar    = '█'.repeat(Math.round(pct/5)) + '░'.repeat(20 - Math.round(pct/5));
+  alert(`📊 작성 현황\n\n전체 셀: ${total}개\n작성됨: ${filled}개\n미작성: ${total - filled}개\n\n진행률: ${pct}%\n${bar}`);
+}
+
+function updateMenuProgress() {
+  const total  = S.cells.length;
+  const filled = S.cells.filter(isFilled).length;
+  const pct    = total ? Math.round(filled / total * 100) : 0;
+
+  // 메뉴바 진행 텍스트
+  const mel = document.getElementById('menuProgress');
+  if (mel && total) mel.textContent = `${filled} / ${total} 작성됨`;
+
+  // 왼쪽 패널 진행률 바
+  const bar = document.getElementById('pnProgFill');
+  const cnt = document.getElementById('pnFilledCount');
+  const pctEl = document.getElementById('pnPct');
+  const cntEl = document.getElementById('cellCount');
+  if (bar)   bar.style.width = pct + '%';
+  if (cnt)   cnt.textContent = filled;
+  if (pctEl) pctEl.textContent = pct + '%';
+  if (cntEl) cntEl.textContent = total;
+}
+
+/* ══ 탭 전환 ══ */
+function setTab(tab) {
+  S.tab = tab;
+  ['doc','edit'].forEach(t => {
+    const el = document.getElementById('tab' + t.charAt(0).toUpperCase() + t.slice(1));
+    const active = tab === t;
+    el.className = 'tab' + (active ? ' active' : '');
+    el.setAttribute('aria-selected', active ? 'true' : 'false');
+    el.setAttribute('tabindex', active ? '0' : '-1');
+    document.getElementById('pane-' + t).className = 'tab-pane' + (active ? ' active' : '');
+  });
+  if (tab === 'edit') renderEditForm();
+}
+
+/* ══ 모바일 패널 전환 ══ */
+function mobilePanel(panel) {
+  const left   = document.getElementById('leftPanel');
+  const center = document.getElementById('centerPanel');
+  const right  = document.getElementById('rightPanel');
+  const btns   = { cells: 'mptCells', doc: 'mptDoc', chat: 'mptChat' };
+
+  left.classList.remove('mobile-visible');
+  center.classList.remove('mobile-hidden');
+  right.classList.remove('mobile-visible');
+
+  if (panel === 'cells') {
+    left.classList.add('mobile-visible');
+    center.classList.add('mobile-hidden');
+  } else if (panel === 'chat') {
+    right.classList.add('mobile-visible');
+  }
+
+  Object.entries(btns).forEach(([k, id]) => {
+    const btn = document.getElementById(id);
+    btn.classList.toggle('active', k === panel);
+    btn.setAttribute('aria-pressed', k === panel ? 'true' : 'false');
+  });
+}
+
+/* ══ AI 상태바 제어 ══ */
+function aiStatus(phase, meta = '') {
+  const bar   = document.getElementById('aiStatusBar');
+  const icon  = document.getElementById('asIcon');
+  const label = document.getElementById('asLabel');
+  const fill  = document.getElementById('asFill');
+  const metaEl= document.getElementById('asMeta');
+  const steps = [document.getElementById('step1'), document.getElementById('step2'), document.getElementById('step3')];
+
+  if (phase === 'hide') {
+    bar.classList.remove('show');
+    return;
+  }
+
+  bar.classList.add('show');
+  metaEl.textContent = meta;
+
+  const cfg = {
+    think:  { icon: '🧠', label: 'AI 분석 중...', pct: null,  s: [1,0,0] },
+    stream: { icon: '✍️', label: '응답 생성 중', pct: null,  s: [2,1,0] },
+    apply:  { icon: '📝', label: '문서에 적용 중', pct: null, s: [2,2,1] },
+  }[phase];
+
+  if (!cfg) return;
+  icon.textContent  = cfg.icon;
+  label.textContent = cfg.label;
+
+  // 진행바
+  if (cfg.pct === null) {
+    fill.className = 'as-fill indeterminate';
+    fill.style.width = '';
+  } else {
+    fill.className = 'as-fill';
+    fill.style.width = cfg.pct + '%';
+  }
+
+  // 단계 뱃지
+  steps.forEach((s, i) => {
+    s.className = 'as-step' + (cfg.s[i] === 2 ? ' done' : cfg.s[i] === 1 ? ' active' : '');
+  });
+}
+
+function aiStatusStream(charCount, totalEstimate = 800) {
+  const pct = Math.min(95, Math.round(charCount / totalEstimate * 100));
+  const fill = document.getElementById('asFill');
+  const meta = document.getElementById('asMeta');
+  fill.className = 'as-fill';
+  fill.style.width = pct + '%';
+  meta.textContent = `${charCount}자 생성됨`;
+}
+
+function aiStatusApply(cur, total) {
+  const pct  = Math.round(cur / total * 100);
+  const fill = document.getElementById('asFill');
+  const meta = document.getElementById('asMeta');
+  const lbl  = document.getElementById('asLabel');
+  fill.className = 'as-fill';
+  fill.style.width = pct + '%';
+  lbl.textContent = `문서에 적용 중 (${cur}/${total})`;
+  meta.textContent = '';
+}
+
+/* ══ AI 채팅 ══ */
+async function sendMsg() {
+  if (S.streaming) return;
+  const input = document.getElementById('chatInput');
+  const text  = input.value.trim();
+  if (!text) return;
+  input.value = '';
+
+  addMsg('user', text);
+  S.history.push({ role: 'user', content: text });
+
+  const ctx = S.cells.map(c => {
+    const t = (c.text && c.text !== '·') ? c.text.substring(0, 40) : '(비어 있음)';
+    return `cell_id=${c.cell_id}  ctx="${(c.context||'').substring(0,60)}"  현재="${t}"`;
+  }).join('\n');
+  const extra = S.active ? `\n\n현재 선택 셀: cell_id=${S.active.cell_id}, ctx="${S.active.context}"` : '';
+
+  S.streaming = true;
+  document.getElementById('sendBtn').disabled = true;
+
+  // ① 분석 단계
+  aiStatus('think');
+
+  const aiDiv  = addMsg('ai', '');
+  const bubble = aiDiv.querySelector('.bbl');
+  let full = '';
+  let firstToken = false;
+
+  const res = await fetch('/api/chat', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messages: S.history, cell_context: ctx + extra }),
+  });
+
+  const reader = res.body.getReader();
+  const dec    = new TextDecoder();
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    for (const line of dec.decode(value).split('\n')) {
+      if (!line.startsWith('data: ')) continue;
+      const raw = line.slice(6);
+      if (raw === '[DONE]') break;
+      try {
+        const chunk = JSON.parse(raw).text;
+        full += chunk;
+        if (!firstToken) { firstToken = true; aiStatus('stream'); }
+        aiStatusStream(full.length);
+        bubble.innerHTML = fmtAI(full) + '<span class="blink">▌</span>';
+        scrollChat();
+      } catch {}
+    }
+  }
+
+  bubble.innerHTML = fmtAI(full);
+  S.history.push({ role: 'assistant', content: full });
+
+  const acts = extractActs(full);
+
+  // ③ 적용 단계
+  if (acts.length) {
+    aiStatus('apply');
+    for (let i = 0; i < acts.length; i++) {
+      aiStatusApply(i + 1, acts.length);
+      const a = acts[i];
+      const d = await fill(a.cell_id, a.text);
+      const b = document.createElement('div');
+      b.className = 'act-badge' + (d.ok ? '' : ' err');
+      if (d.ok) {
+        const c = S.cells.find(c => c.cell_id === a.cell_id);
+        b.innerHTML = '✓ 저장됨 — ' + x(c ? ctxLabel(c) : 'cell_id=' + a.cell_id);
+      } else {
+        b.innerHTML = '✗ 오류: ' + x(d.error || '');
+      }
+      aiDiv.appendChild(b);
+      scrollChat();
+    }
+  }
+
+  // 완료
+  const fill2 = document.getElementById('asFill');
+  fill2.className = 'as-fill';
+  fill2.style.width = '100%';
+  document.getElementById('asLabel').textContent = acts.length
+    ? `완료 — 셀 ${acts.length}개 적용됨 ✓`
+    : '응답 완료 ✓';
+  document.getElementById('asIcon').textContent = '✅';
+  document.getElementById('asMeta').textContent = '';
+  [document.getElementById('step1'), document.getElementById('step2'), document.getElementById('step3')]
+    .forEach(s => s.className = 'as-step done');
+
+  setTimeout(() => aiStatus('hide'), 2200);
+
+  S.streaming = false;
+  document.getElementById('sendBtn').disabled = false;
+}
+
+function ask(t) { document.getElementById('chatInput').value = t; sendMsg(); }
+
+function extractActs(text) {
+  const acts = []; const re = /```json\s*([\s\S]*?)```/g; let m;
+  while ((m = re.exec(text)) !== null) {
+    try { const p = JSON.parse(m[1]); if (p.action === 'fill' && p.cell_id !== undefined) acts.push(p); } catch {}
+  }
+  return acts;
+}
+
+function addMsg(role, text) {
+  const c = document.getElementById('chatList');
+  const d = document.createElement('div');
+  d.className = 'msg msg-' + role;
+  d.innerHTML = `<div class="bbl">${role === 'user' ? x(text) : fmtAI(text)}</div>`;
+  c.appendChild(d); scrollChat(); return d;
+}
+function scrollChat() { const c = document.getElementById('chatList'); c.scrollTop = c.scrollHeight; }
+function fmtAI(t) { return x(t.replace(/```json[\s\S]*?```/g, '[✓ 저장됨]')).replace(/\n/g, '<br>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'); }
+function x(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function isFilled(c) { return c.text && c.text !== '·' && c.text.trim().length > 1; }
+function ctxLabel(c) { return (c.context || '').split('|').pop().trim().substring(0, 38) || `셀 #${c.cell_id}`; }
+
+async function exportFile() { window.location.href = '/api/export'; }
+
+/* ══ 시작 ══ */
+function updateModeBadge(mode) {
+  const el = document.getElementById('modeBadge');
+  if (!el) return;
+  const labels = {
+    'macos-binary':  '🍎 macOS 바이너리',
+    'windows-com':   '🪟 Windows COM',
+    'binary':        '⚙ 바이너리',
+  };
+  el.textContent = labels[mode] || mode || '';
+}
+
+async function boot() {
+  try {
+    const d = await fetch('/api/health').then(r => r.json());
+    updateModeBadge(d.mode);
+    if (d.has_file) { S.file = d.filename; await startEditor(); }
+  } catch {}
+  document.getElementById('chatInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMsg(); }
+  });
+}
+document.addEventListener('DOMContentLoaded', boot);
+</script>
+</body>
+</html>
